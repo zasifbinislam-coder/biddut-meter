@@ -1,0 +1,9 @@
+psutil>=5.9
+wmi>=1.5.1
+pynvml>=11.5
+customtkinter>=5.2
+pystray>=0.19
+pillow>=10.0
+plyer>=2.1
+requests>=2.31
+beautifulsoup4>=4.12

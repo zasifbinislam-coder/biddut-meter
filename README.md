@@ -1,0 +1,80 @@
+# Biddut Meter
+
+PC electricity cost tracker for Bangladesh — measures how much your computer is costing you in real Taka, with a monthly budget alert.
+
+![Biddut Meter](assets/icon.png)
+
+## What it does
+
+- **Live wattage** — reads NVIDIA GPU power directly via NVML, and (when run as admin) CPU package power from Intel RAPL via LibreHardwareMonitor. Falls back to TDP × utilisation estimate where real sensors aren't available.
+- **Component detection** — auto-detects CPU, GPU, RAM, storage, motherboard, fans and monitor on Windows.
+- **Cost calculation** — DPDC residential tariff (with optional tiered marginal-cost mode that accounts for which slab your household total lands in). Defaults to a simple flat Tk/kWh.
+- **Budget alerts** — set a monthly Taka limit; Windows toast pops when you cross it (re-alerts every +Tk N over).
+- **Two views**
+  - **Dashboard** (default, 860×680) — big cost number, inline budget + rate input, live components, history chart, advanced settings.
+  - **Overlay** (360×200, always-on-top, draggable) — just the running cost, for when you don't need the full view.
+- **Persistent history** — daily kWh / cost / runtime stored in `data.json`, survives restarts.
+- **Tray icon** — keeps the app alive in the background; right-click for show / quit.
+
+## Install
+
+Grab `BiddutMeter-Setup-1.0.0.exe` from the [Releases page](https://github.com/zasifbinislam-coder/biddut-meter/releases) and double-click. The installer bundles Python, all dependencies, and the LibreHardwareMonitor sensor library — nothing else to install separately.
+
+The app requests administrator elevation at launch (needed to read Intel RAPL counters for accurate CPU power). Without admin it still works, but CPU power falls back to an estimate.
+
+## Run from source
+
+Requires Python 3.10+ on Windows.
+
+```cmd
+pip install -r requirements.txt
+python main.py
+```
+
+For the LibreHardwareMonitor integration, `lib\LibreHardwareMonitorLib.dll` and its dependencies are bundled in the `lib/` folder. They're loaded at runtime via [pythonnet](https://pypi.org/project/pythonnet/).
+
+## Build the installer
+
+```cmd
+pyinstaller BiddutMeter.spec --noconfirm --clean
+"%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer.iss
+```
+
+The installer lands in `dist_installer\`.
+
+## Files
+
+| File | Purpose |
+|------|---------|
+| `main.py` | Entry point |
+| `gui.py` | Dashboard (full view) |
+| `mini.py` | Overlay widget |
+| `tracker.py` | Uptime + kWh accumulation + budget alerts + persistence |
+| `power.py` | Live wattage estimation (combines LHM / NVML / TDP fallback) |
+| `sensors.py` | LibreHardwareMonitor .NET interop via pythonnet |
+| `hardware.py` | Component detection + TDP database |
+| `electricity.py` | DPDC residential tariff calculator |
+| `notifier.py` | Windows toast notifications |
+| `tray.py` | System tray icon |
+| `branding.py` | App name / icon resolution (handles frozen-exe mode) |
+| `make_icon.py` | Regenerates `assets/icon.ico` |
+| `BiddutMeter.spec` | PyInstaller build spec |
+| `installer.iss` | Inno Setup installer script |
+
+## Tariff source
+
+Energy rates are based on the DPDC residential (LT-A) schedule effective Feb 2024. The DPDC tariff page can be opened directly from the Settings tab to verify the current rate. Update the flat rate field if the schedule changes.
+
+## Accuracy
+
+- **GPU power** (NVIDIA + AMD + Intel via LHM) — real hardware reading, ±2–5% accuracy.
+- **CPU package power** (Intel RAPL / AMD equivalent) — real reading when run as admin, ±5%.
+- **Without admin** — CPU falls back to `TDP × utilisation`, ±20–30% accuracy.
+- **Motherboard, RAM, fans, monitor, drives** — fixed estimates (these typically don't vary much under load).
+- **PSU efficiency** — fixed at 0.85 (multiply final reading by 1/0.85 to get wall draw).
+
+For absolutely-accurate readings, plug a wall-socket power meter into your PC.
+
+## License
+
+MIT

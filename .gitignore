@@ -1,0 +1,24 @@
+# Build artefacts
+build/
+dist/
+dist_installer/
+*.spec.bak
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+
+# Runtime state (user-specific, regenerated on first run)
+data.json
+config.json
+*.tmp
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+.DS_Store
