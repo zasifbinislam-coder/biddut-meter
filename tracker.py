@@ -266,16 +266,40 @@ class Tracker:
     # --- main loop ----------------------------------------------------------
 
     def _run(self) -> None:
-        # Warmup: take a couple of throwaway snapshots so CPU% / NVML
-        # readings stabilise before we use them for the catch-up estimate.
+        # Warmup: take throwaway snapshots so CPU% / NVML readings stabilise.
+        # Live snapshots are exposed during this phase (GUI shows wattage),
+        # but nothing is accumulated yet — we don't want to double-count or
+        # miscalc with default PSU efficiency before the wizard finishes.
         try:
             self.meter.snapshot()
             time.sleep(self.config.poll_interval_s)
             warm = self.meter.snapshot()
+            with self._lock:
+                self._last_snapshot = warm
         except Exception:
             warm = None
 
-        # Retroactive catch-up for time the PC was on but we weren't tracking
+        # If the user hasn't finished the first-run wizard yet, hold off on
+        # the catch-up calculation. Keep refreshing the live snapshot so the
+        # GUI still shows current wattage during the wizard.
+        while not self._stop.is_set() and not self.config.first_run_complete:
+            try:
+                warm = self.meter.snapshot()
+                with self._lock:
+                    self._last_snapshot = warm
+                if self.on_snapshot:
+                    try:
+                        self.on_snapshot(warm)
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+            self._stop.wait(self.config.poll_interval_s)
+
+        if self._stop.is_set():
+            return
+
+        # Wizard done — run catch-up with the user's actual config values
         try:
             self._catch_up(warm)
         except Exception as e:
