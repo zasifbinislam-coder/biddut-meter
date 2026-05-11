@@ -27,11 +27,21 @@ def main() -> None:
     data = DataStore.load()
     meter = PowerMeter(psu_efficiency=config.psu_efficiency)
 
+    def _catch_up_notice(hours: float, kwh: float, tk: float) -> None:
+        # Skip the toast for tiny catch-ups (under 2 minutes)
+        if hours * 60 < 2:
+            return
+        notifier.notify(
+            f"{APP_NAME} — pre-existing uptime added",
+            f"Found {hours:.1f} h of PC uptime before tracking started. "
+            f"Added ~Tk {tk:.2f} ({kwh:.3f} kWh) to today's total at current power.")
+
     tracker = Tracker(
         meter=meter,
         config=config,
         data=data,
         on_budget_breach=lambda cost, budget: notifier.budget_breach(cost, budget),
+        on_catch_up=_catch_up_notice,
     )
     tracker.start()
 

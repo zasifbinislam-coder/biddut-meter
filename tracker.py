@@ -6,7 +6,7 @@ import os
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, date
+from datetime import datetime, date, time as dtime, timedelta
 from pathlib import Path
 from typing import Callable, Dict, Optional
 
@@ -16,8 +16,50 @@ from electricity import TariffConfig, cost_for_pc
 from power import PowerMeter, PowerSnapshot
 
 
-DATA_FILE = Path(__file__).parent / "data.json"
-CONFIG_FILE = Path(__file__).parent / "config.json"
+def _user_data_dir() -> Path:
+    """Per-user app data dir. Survives uninstall/reinstall.
+
+    On Windows: %LOCALAPPDATA%\\BiddutMeter\\
+    """
+    base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+    if base:
+        d = Path(base) / "BiddutMeter"
+    else:
+        d = Path.home() / ".biddutmeter"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+_USER_DIR = _user_data_dir()
+DATA_FILE = _USER_DIR / "data.json"
+CONFIG_FILE = _USER_DIR / "config.json"
+
+
+def _migrate_legacy_state() -> None:
+    """If older versions wrote config/data next to the EXE, move them here."""
+    import sys
+    candidates: list[Path] = []
+    try:
+        candidates.append(Path(__file__).parent)
+    except Exception:
+        pass
+    if getattr(sys, "frozen", False):
+        candidates.append(Path(sys.executable).parent)
+    for cand in candidates:
+        for name, target in (("config.json", CONFIG_FILE),
+                              ("data.json", DATA_FILE)):
+            src = cand / name
+            if src == target:
+                continue
+            try:
+                if src.exists() and not target.exists():
+                    target.write_bytes(src.read_bytes())
+                    src.unlink()
+            except Exception:
+                pass
+
+
+_migrate_legacy_state()
 
 
 # ----------------------------- Config -----------------------------------------
@@ -96,6 +138,7 @@ class DataStore:
     total_kwh: float = 0.0
     daily: Dict[str, dict] = field(default_factory=dict)
     notified_levels_by_month: Dict[str, float] = field(default_factory=dict)
+    last_tracked_ts: float = 0.0   # epoch seconds of the last accumulated poll
 
     def to_dict(self) -> dict:
         return {
@@ -104,6 +147,7 @@ class DataStore:
             "total_kwh": self.total_kwh,
             "daily": self.daily,
             "notified_levels_by_month": self.notified_levels_by_month,
+            "last_tracked_ts": self.last_tracked_ts,
         }
 
     @classmethod
@@ -117,6 +161,7 @@ class DataStore:
                     total_kwh=float(d.get("total_kwh", 0.0)),
                     daily=d.get("daily", {}),
                     notified_levels_by_month=d.get("notified_levels_by_month", {}),
+                    last_tracked_ts=float(d.get("last_tracked_ts", 0.0)),
                 )
             except Exception:
                 pass
@@ -142,12 +187,14 @@ class Tracker:
         data: DataStore,
         on_snapshot: Optional[Callable[[PowerSnapshot], None]] = None,
         on_budget_breach: Optional[Callable[[float, float], None]] = None,
+        on_catch_up: Optional[Callable[[float, float, float], None]] = None,
     ):
         self.meter = meter
         self.config = config
         self.data = data
         self.on_snapshot = on_snapshot
         self.on_budget_breach = on_budget_breach
+        self.on_catch_up = on_catch_up   # (hours, kwh, tk) once on startup
 
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -219,9 +266,23 @@ class Tracker:
     # --- main loop ----------------------------------------------------------
 
     def _run(self) -> None:
+        # Warmup: take a couple of throwaway snapshots so CPU% / NVML
+        # readings stabilise before we use them for the catch-up estimate.
+        try:
+            self.meter.snapshot()
+            time.sleep(self.config.poll_interval_s)
+            warm = self.meter.snapshot()
+        except Exception:
+            warm = None
+
+        # Retroactive catch-up for time the PC was on but we weren't tracking
+        try:
+            self._catch_up(warm)
+        except Exception as e:
+            print(f"[tracker] catch-up error: {e}")
+
         last_t = time.time()
-        # First snapshot — discard dt because timestamps haven't settled
-        prev_snap = self.meter.snapshot()
+        prev_snap = warm or self.meter.snapshot()
         time.sleep(self.config.poll_interval_s)
         while not self._stop.is_set():
             try:
@@ -272,9 +333,84 @@ class Tracker:
     def _flush(self) -> None:
         with self._lock:
             try:
+                self.data.last_tracked_ts = time.time()
                 self.data.save()
             except Exception as e:
                 print(f"[tracker] save error: {e}")
+
+    # --- retroactive catch-up -----------------------------------------------
+
+    def _catch_up(self, snap: Optional[PowerSnapshot]) -> None:
+        """Account for time the PC was on but Biddut Meter wasn't tracking.
+
+        Strategy:
+          - Start of unaccounted span = max(last_tracked_ts, boot_time).
+            (max ensures we don't bill time the PC was off.)
+          - Estimate average wattage using the current stable snapshot.
+          - Apportion the energy across calendar days (split at midnight).
+          - Add to data.daily / totals.
+
+        Skips silently if the gap is under a minute.
+        """
+        boot = psutil.boot_time()
+        now = time.time()
+        last = self.data.last_tracked_ts or 0.0
+
+        start = max(last, boot)
+        gap = now - start
+        if gap < 60:
+            return
+
+        # Estimate watts — prefer the warmed snapshot, fall back to idle sum
+        if snap is not None and snap.total_watts > 0:
+            watts = snap.total_watts
+        else:
+            idle_sum = sum(c.idle_watts for c in self.meter.components)
+            watts = idle_sum / self.meter.psu_efficiency
+
+        added_kwh = 0.0
+        added_s = 0.0
+
+        with self._lock:
+            cur = start
+            while cur < now:
+                day_obj = date.fromtimestamp(cur)
+                # Next midnight (local time)
+                next_midnight_dt = datetime.combine(day_obj + timedelta(days=1),
+                                                    dtime.min)
+                next_midnight = next_midnight_dt.timestamp()
+                seg_end = min(next_midnight, now)
+                seg_s = max(0.0, seg_end - cur)
+                seg_kwh = watts * seg_s / 3600.0 / 1000.0
+
+                key = day_obj.isoformat()
+                day = self.data.daily.setdefault(
+                    key, {"runtime_s": 0.0, "kwh": 0.0})
+                day["runtime_s"] += seg_s
+                day["kwh"] += seg_kwh
+                day["cost_tk"] = cost_for_pc(day["kwh"], self.config.tariff)
+                self.data.total_runtime_s += seg_s
+                self.data.total_kwh += seg_kwh
+
+                added_s += seg_s
+                added_kwh += seg_kwh
+                cur = seg_end
+
+            self.data.last_tracked_ts = now
+            try:
+                self.data.save()
+            except Exception as e:
+                print(f"[tracker] catch-up save error: {e}")
+
+        added_tk = cost_for_pc(added_kwh, self.config.tariff)
+        hours = added_s / 3600.0
+        print(f"[tracker] caught up {hours:.2f} h of prior uptime "
+              f"-> {added_kwh:.3f} kWh (~Tk {added_tk:.2f}) at {watts:.0f} W")
+        if self.on_catch_up:
+            try:
+                self.on_catch_up(hours, added_kwh, added_tk)
+            except Exception:
+                pass
 
     # --- budget alerts ------------------------------------------------------
 
