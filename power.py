@@ -37,7 +37,19 @@ except Exception:
     _NVML_READY = False
 
 
-PSU_EFFICIENCY = 0.85
+PSU_EFFICIENCY_DEFAULT = 0.85
+
+# 80+ certification efficiency at ~50% load (the most common operating point).
+# Used by the first-run wizard to translate a rating into an efficiency factor.
+PSU_RATING_EFFICIENCY = {
+    "white":    0.82,
+    "bronze":   0.85,
+    "silver":   0.88,
+    "gold":     0.90,
+    "platinum": 0.92,
+    "titanium": 0.94,
+    "unknown":  0.85,
+}
 
 
 @dataclass
@@ -59,10 +71,15 @@ class PowerSnapshot:
 class PowerMeter:
     """Polls the system and produces PowerSnapshot objects."""
 
-    def __init__(self, components: Optional[List[Component]] = None):
+    def __init__(self, components: Optional[List[Component]] = None,
+                 psu_efficiency: float = PSU_EFFICIENCY_DEFAULT):
         self.components: List[Component] = components or detect_all()
+        self.psu_efficiency: float = max(0.50, min(0.99, psu_efficiency))
         # Prime the CPU percent counter so the first call returns useful data
         psutil.cpu_percent(interval=None)
+
+    def set_psu_efficiency(self, value: float) -> None:
+        self.psu_efficiency = max(0.50, min(0.99, value))
 
     # --- component helpers ---------------------------------------------------
 
@@ -161,7 +178,7 @@ class PowerMeter:
         gpu_w, gpu_u = self._read_gpu_watts()
         other_w = self._read_other_watts()
         component_total = cpu_w + gpu_w + other_w
-        wall = component_total / PSU_EFFICIENCY
+        wall = component_total / self.psu_efficiency
         return PowerSnapshot(
             timestamp=time.time(),
             cpu_watts=cpu_w,

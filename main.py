@@ -18,13 +18,14 @@ from gui import Dashboard, _fmt_tk
 from mini import MiniWidget
 from tray import TrayIcon
 from branding import APP_NAME
+from wizard import SetupWizard, needs_setup
 import notifier
 
 
 def main() -> None:
     config = AppConfig.load()
     data = DataStore.load()
-    meter = PowerMeter()
+    meter = PowerMeter(psu_efficiency=config.psu_efficiency)
 
     tracker = Tracker(
         meter=meter,
@@ -145,6 +146,28 @@ def main() -> None:
     # --- Launch -------------------------------------------------------------
 
     dash = get_dashboard()
+
+    # First-run wizard — modal on top of the dashboard, blocks until done
+    if needs_setup(config):
+        dash.withdraw()  # hide while wizard is up
+
+        def after_wizard(cfg: AppConfig) -> None:
+            # Apply any settings changed by the wizard
+            meter.set_psu_efficiency(cfg.psu_efficiency)
+            # Refresh inline controls in the dashboard if it has them
+            try:
+                dash.inline_budget_var.set(str(int(cfg.budget_tk_monthly)))
+                dash.inline_rate_var.set(f"{cfg.tariff.flat_rate:.2f}")
+            except Exception:
+                pass
+            dash.deiconify()
+            dash.lift()
+
+        # Build a temporary hidden root so the Toplevel-style wizard works
+        # if the dashboard is hidden — actually Dashboard is a CTk root so
+        # we can use it directly as the master.
+        SetupWizard(master=dash, config=config, on_finish=after_wizard)
+
     try:
         dash.mainloop()
     finally:

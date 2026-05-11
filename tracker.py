@@ -30,6 +30,12 @@ class AppConfig:
     notify_on_breach: bool = True
     notify_step_tk: float = 50.0       # re-notify every +50 Tk above budget
     autostart_minimised: bool = False
+    psu_efficiency: float = 0.85       # 80+ Bronze equivalent (conservative default)
+    psu_rating: str = "unknown"        # white/bronze/silver/gold/platinum/titanium/unknown
+    psu_brand: str = ""
+    psu_model: str = ""
+    psu_watts: int = 0
+    first_run_complete: bool = False   # first-run wizard finished?
 
     def to_dict(self) -> dict:
         return {
@@ -39,6 +45,12 @@ class AppConfig:
             "notify_on_breach": self.notify_on_breach,
             "notify_step_tk": self.notify_step_tk,
             "autostart_minimised": self.autostart_minimised,
+            "psu_efficiency": self.psu_efficiency,
+            "psu_rating": self.psu_rating,
+            "psu_brand": self.psu_brand,
+            "psu_model": self.psu_model,
+            "psu_watts": self.psu_watts,
+            "first_run_complete": self.first_run_complete,
         }
 
     @classmethod
@@ -50,6 +62,12 @@ class AppConfig:
             notify_on_breach=bool(d.get("notify_on_breach", True)),
             notify_step_tk=float(d.get("notify_step_tk", 50.0)),
             autostart_minimised=bool(d.get("autostart_minimised", False)),
+            psu_efficiency=float(d.get("psu_efficiency", 0.85)),
+            psu_rating=str(d.get("psu_rating", "unknown")),
+            psu_brand=str(d.get("psu_brand", "")),
+            psu_model=str(d.get("psu_model", "")),
+            psu_watts=int(d.get("psu_watts", 0)),
+            first_run_complete=bool(d.get("first_run_complete", False)),
         )
 
     @classmethod
