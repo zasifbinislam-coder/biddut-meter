@@ -12,6 +12,8 @@ import customtkinter as ctk
 from tracker import AppConfig, DataStore, Tracker
 from electricity import cost_for_pc
 from branding import apply_window_icon as _apply_window_icon
+from house import HouseConfig
+from house_tab import HouseTab
 
 
 ctk.set_appearance_mode("dark")
@@ -233,14 +235,16 @@ class Dashboard(ctk.CTk):
         self.budget_bar.pack(fill="x", pady=(2, 0))
         self.budget_bar.set(0)
 
-        # Tabs: Components / History / Settings
+        # Tabs: Components / History / House / Settings
         tabs = ctk.CTkTabview(self, height=300)
         tabs.pack(fill="both", expand=True, padx=20, pady=10)
         tabs.add("Components")
         tabs.add("History")
+        tabs.add("House")
         tabs.add("Settings")
         self._build_components_tab(tabs.tab("Components"))
         self._build_history_tab(tabs.tab("History"))
+        self._build_house_tab(tabs.tab("House"))
         self._build_settings_tab(tabs.tab("Settings"))
 
         # Status bar
@@ -281,6 +285,15 @@ class Dashboard(ctk.CTk):
             text=f"Total rated draw: {total_tdp:.0f} W   ·   Estimated idle: {total_idle:.0f} W",
             font=("Segoe UI", 11), text_color="#9aa7b5")
         summary.pack(pady=(4, 8))
+
+    def _build_house_tab(self, parent) -> None:
+        self.house_cfg = HouseConfig.load()
+        self.house_tab = HouseTab(
+            parent,
+            house_cfg=self.house_cfg,
+            get_rate=lambda: self.config.tariff.flat_rate,
+            get_pc_daily_tk=lambda: self.tracker.today_cost_tk(),
+        )
 
     def _build_history_tab(self, parent) -> None:
         self.history_chart = HistoryChart(parent, days=30)
@@ -508,6 +521,13 @@ class Dashboard(ctk.CTk):
             text=f"Poll interval {self.config.poll_interval_s:.1f}s  ·  "
                  f"Lifetime total: {self.data.total_kwh:.3f} kWh, "
                  f"{_fmt_tk(cost_for_pc(self.data.total_kwh, self.config.tariff))}")
+
+        # Refresh house tab totals (PC share moves as today grows)
+        try:
+            if hasattr(self, "house_tab"):
+                self.house_tab._recalc()
+        except Exception:
+            pass
 
         self.after(1500, self._refresh)
 
