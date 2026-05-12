@@ -10,10 +10,9 @@ from datetime import datetime, date, time as dtime, timedelta
 from pathlib import Path
 from typing import Callable, Dict, Optional
 
-import psutil
-
 from electricity import TariffConfig, cost_for_pc
 from power import PowerMeter, PowerSnapshot
+from system_uptime import last_session_start, session_uptime_s
 
 
 def _user_data_dir() -> Path:
@@ -245,8 +244,13 @@ class Tracker:
             return self._last_snapshot
 
     def pc_boot_uptime_s(self) -> float:
-        """Time since Windows boot (not session-only)."""
-        return time.time() - psutil.boot_time()
+        """Time since the PC was actually turned on this session.
+
+        On Windows, accounts for Fast Startup hibernate-resume and sleep wake
+        so the number matches when the user pressed power, not the original
+        cold-boot timestamp.
+        """
+        return session_uptime_s()
 
     # --- thread lifecycle ---------------------------------------------------
 
@@ -368,19 +372,23 @@ class Tracker:
         """Account for time the PC was on but Biddut Meter wasn't tracking.
 
         Strategy:
-          - Start of unaccounted span = max(last_tracked_ts, boot_time).
-            (max ensures we don't bill time the PC was off.)
+          - Start of unaccounted span = max(last_tracked_ts, last_session_start).
+            (max ensures we don't bill time the PC was off / hibernated.)
           - Estimate average wattage using the current stable snapshot.
           - Apportion the energy across calendar days (split at midnight).
           - Add to data.daily / totals.
 
+        Uses last_session_start (event-log aware) instead of psutil.boot_time so
+        that Fast Startup / sleep wakes don't cause us to back-fill time when
+        the PC was actually off.
+
         Skips silently if the gap is under a minute.
         """
-        boot = psutil.boot_time()
+        session_start = last_session_start()
         now = time.time()
         last = self.data.last_tracked_ts or 0.0
 
-        start = max(last, boot)
+        start = max(last, session_start)
         gap = now - start
         if gap < 60:
             return
