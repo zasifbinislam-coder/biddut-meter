@@ -3,7 +3,7 @@
 ; LibreHardwareMonitor DLLs + icon assets) into a single Setup.exe.
 
 #define MyAppName "Biddut Meter"
-#define MyAppVersion "1.3.0"
+#define MyAppVersion "1.4.0"
 #define MyAppPublisher "Zasif Bin Islam"
 #define MyAppURL "https://github.com/zasifbinislam-coder/biddut-meter"
 #define MyAppExeName "BiddutMeter.exe"

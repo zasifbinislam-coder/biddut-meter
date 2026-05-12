@@ -113,8 +113,8 @@ class Dashboard(ctk.CTk):
         self.on_shrink = on_shrink
 
         self.title("Biddut Meter")
-        self.geometry("860x680")
-        self.minsize(760, 600)
+        self.geometry("1080x720")
+        self.minsize(960, 640)
         _apply_window_icon(self)
 
         self._build_ui()
@@ -123,26 +123,100 @@ class Dashboard(ctk.CTk):
     # --- UI construction ----------------------------------------------------
 
     def _build_ui(self) -> None:
-        # Header
+        # Header --------------------------------------------------------------
         header = ctk.CTkFrame(self, fg_color="transparent")
-        header.pack(fill="x", padx=20, pady=(18, 8))
-        ctk.CTkLabel(header, text="Biddut Monitor",
+        header.pack(fill="x", padx=20, pady=(14, 6))
+        ctk.CTkLabel(header, text="Biddut Meter",
                      font=("Segoe UI", 22, "bold")).pack(side="left")
-        # Right side of header: shrink button + boot uptime label
         right_hdr = ctk.CTkFrame(header, fg_color="transparent")
         right_hdr.pack(side="right")
         self.boot_label = ctk.CTkLabel(right_hdr, text="", font=("Segoe UI", 12),
                                        text_color="#9aa7b5")
         self.boot_label.pack(side="right", padx=(8, 0))
         shrink_btn = ctk.CTkButton(
-            right_hdr, text="↘  Shrink to overlay", width=160, height=28,
+            right_hdr, text="↘  Shrink", width=110, height=28,
             fg_color="#1f3a5f", hover_color="#2a4a7a",
             command=self._shrink)
         shrink_btn.pack(side="right", padx=(0, 12))
 
-        # Live wattage hero card
-        hero = ctk.CTkFrame(self, corner_radius=14, fg_color="#15273f")
-        hero.pack(fill="x", padx=20, pady=8)
+        # Main body: sidebar (left) + content area (right) -------------------
+        body = ctk.CTkFrame(self, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=14, pady=(0, 8))
+
+        self.sidebar = ctk.CTkFrame(body, width=200, fg_color="#161d28",
+                                     corner_radius=12)
+        self.sidebar.pack(side="left", fill="y", padx=(6, 0), pady=4)
+        self.sidebar.pack_propagate(False)
+
+        # Sidebar header
+        ctk.CTkLabel(self.sidebar, text="Sections",
+                     font=("Segoe UI", 11, "bold"),
+                     text_color="#7d8a98")\
+            .pack(anchor="w", padx=14, pady=(14, 4))
+
+        self._nav_buttons: dict = {}
+        for key, label in [
+            ("pc",         "⚡   PC er biddut"),
+            ("house",      "🏠  House er biddut"),
+            ("components", "📋  Components"),
+            ("history",    "📈  History"),
+            ("settings",   "⚙    Settings"),
+        ]:
+            btn = ctk.CTkButton(
+                self.sidebar, text=label, anchor="w",
+                width=180, height=38,
+                font=("Segoe UI", 12),
+                fg_color="transparent", hover_color="#243140",
+                text_color="#cbd3da",
+                corner_radius=8,
+                command=lambda k=key: self._show_page(k))
+            btn.pack(fill="x", padx=10, pady=2)
+            self._nav_buttons[key] = btn
+
+        # Sidebar status (bottom)
+        self.status = ctk.CTkLabel(
+            self.sidebar, text="", anchor="w",
+            font=("Segoe UI", 9), text_color="#7d8a98",
+            wraplength=176, justify="left")
+        self.status.pack(side="bottom", fill="x", padx=10, pady=10)
+
+        # Content area
+        self.content = ctk.CTkFrame(body, fg_color="transparent")
+        self.content.pack(side="left", fill="both", expand=True,
+                          padx=(14, 6), pady=4)
+
+        # Build every page (each returns a frame, hidden until selected)
+        self.pages: dict = {
+            "pc":         self._build_pc_page(),
+            "house":      self._build_house_page(),
+            "components": self._build_components_page(),
+            "history":    self._build_history_page(),
+            "settings":   self._build_settings_page(),
+        }
+        self._show_page("pc")
+
+    # --- page switcher ------------------------------------------------------
+
+    def _show_page(self, key: str) -> None:
+        # Highlight active nav button
+        for k, btn in self._nav_buttons.items():
+            if k == key:
+                btn.configure(fg_color="#1f3a5f", text_color="#ffffff")
+            else:
+                btn.configure(fg_color="transparent", text_color="#cbd3da")
+        # Swap pages
+        for k, page in self.pages.items():
+            page.pack_forget()
+        self.pages[key].pack(fill="both", expand=True)
+
+    # --- page builders ------------------------------------------------------
+
+    def _build_pc_page(self) -> ctk.CTkFrame:
+        page = ctk.CTkFrame(self.content, fg_color="transparent")
+
+        # Live wattage hero
+        hero = ctk.CTkFrame(page, corner_radius=14, fg_color="#15273f")
+        hero.pack(fill="x", pady=(0, 8))
         left = ctk.CTkFrame(hero, fg_color="transparent")
         left.pack(side="left", padx=20, pady=14)
         ctk.CTkLabel(left, text="Live draw at wall",
@@ -155,7 +229,6 @@ class Dashboard(ctk.CTk):
                                       font=("Segoe UI", 12),
                                       text_color="#9aa7b5")
         self.breakdown.pack(anchor="w")
-
         right = ctk.CTkFrame(hero, fg_color="transparent")
         right.pack(side="right", padx=20, pady=14)
         self.util_label = ctk.CTkLabel(right, text="",
@@ -163,25 +236,23 @@ class Dashboard(ctk.CTk):
                                        text_color="#9aa7b5")
         self.util_label.pack(anchor="e")
 
-        # Stats grid
-        grid = ctk.CTkFrame(self, fg_color="transparent")
-        grid.pack(fill="x", padx=20, pady=8)
+        # Stats grid (4 cards)
+        grid = ctk.CTkFrame(page, fg_color="transparent")
+        grid.pack(fill="x", pady=4)
         for i in range(4):
             grid.grid_columnconfigure(i, weight=1, uniform="cards")
         self.session_card = StatCard(grid, "Session", "—", "since app start")
         self.session_card.grid(row=0, column=0, padx=(0, 6), sticky="ew")
         self.today_card = StatCard(grid, "Today", "—", "midnight to now")
         self.today_card.grid(row=0, column=1, padx=6, sticky="ew")
-        self.month_card = StatCard(grid, "This Month", "—", "vs budget")
+        self.month_card = StatCard(grid, "This Month", "—", "vs limit")
         self.month_card.grid(row=0, column=2, padx=6, sticky="ew")
         self.boot_card = StatCard(grid, "PC Uptime", "—", "since Windows boot")
         self.boot_card.grid(row=0, column=3, padx=(6, 0), sticky="ew")
 
-        # Budget + Rate (inline, prominent) ----------------------------------
-        ctrl = ctk.CTkFrame(self, corner_radius=10, fg_color="#1a2230")
-        ctrl.pack(fill="x", padx=20, pady=(4, 6))
-
-        # Budget limit
+        # Inline limit + rate + notify
+        ctrl = ctk.CTkFrame(page, corner_radius=10, fg_color="#1a2230")
+        ctrl.pack(fill="x", pady=(8, 4))
         ctk.CTkLabel(ctrl, text="Monthly limit",
                      font=("Segoe UI", 11), text_color="#9aa7b5")\
             .grid(row=0, column=0, sticky="w", padx=(14, 6), pady=(10, 0))
@@ -193,7 +264,6 @@ class Dashboard(ctk.CTk):
                      font=("Segoe UI", 10), text_color="#7d8a98")\
             .grid(row=1, column=1, sticky="w", pady=(0, 10))
 
-        # Rate
         ctk.CTkLabel(ctrl, text="Electricity rate",
                      font=("Segoe UI", 11), text_color="#9aa7b5")\
             .grid(row=0, column=2, sticky="w", padx=(28, 6), pady=(10, 0))
@@ -205,14 +275,12 @@ class Dashboard(ctk.CTk):
                      font=("Segoe UI", 10), text_color="#7d8a98")\
             .grid(row=1, column=3, sticky="w", pady=(0, 10))
 
-        # Notify toggle
         self.inline_notify_var = tk.BooleanVar(value=self.config.notify_on_breach)
         ctk.CTkCheckBox(ctrl, text="Notify when limit cross",
                         variable=self.inline_notify_var,
                         font=("Segoe UI", 11))\
             .grid(row=1, column=4, sticky="w", padx=(28, 6), pady=(0, 10))
 
-        # Save / feedback
         self.inline_save_btn = ctk.CTkButton(
             ctrl, text="Save limit", width=110, height=32,
             command=self._save_inline)
@@ -225,8 +293,8 @@ class Dashboard(ctk.CTk):
                                   padx=(0, 14), pady=(10, 0))
 
         # Budget progress
-        prog_frame = ctk.CTkFrame(self, fg_color="transparent")
-        prog_frame.pack(fill="x", padx=20, pady=(0, 8))
+        prog_frame = ctk.CTkFrame(page, fg_color="transparent")
+        prog_frame.pack(fill="x", pady=(4, 0))
         self.budget_label = ctk.CTkLabel(prog_frame, text="",
                                          font=("Segoe UI", 11),
                                          text_color="#9aa7b5")
@@ -235,79 +303,76 @@ class Dashboard(ctk.CTk):
         self.budget_bar.pack(fill="x", pady=(2, 0))
         self.budget_bar.set(0)
 
-        # Tabs: Components / History / House / Settings
-        tabs = ctk.CTkTabview(self, height=300)
-        tabs.pack(fill="both", expand=True, padx=20, pady=10)
-        tabs.add("Components")
-        tabs.add("History")
-        tabs.add("House")
-        tabs.add("Settings")
-        self._build_components_tab(tabs.tab("Components"))
-        self._build_history_tab(tabs.tab("History"))
-        self._build_house_tab(tabs.tab("House"))
-        self._build_settings_tab(tabs.tab("Settings"))
+        return page
 
-        # Status bar
-        self.status = ctk.CTkLabel(self, text="", anchor="w",
-                                   font=("Segoe UI", 10),
-                                   text_color="#7d8a98")
-        self.status.pack(fill="x", padx=20, pady=(0, 8))
-
-    def _build_components_tab(self, parent) -> None:
-        wrap = ctk.CTkScrollableFrame(parent, fg_color="transparent")
-        wrap.pack(fill="both", expand=True)
-
-        # Header
+    def _build_components_page(self) -> ctk.CTkFrame:
+        page = ctk.CTkFrame(self.content, fg_color="transparent")
+        ctk.CTkLabel(page, text="Detected components",
+                     font=("Segoe UI", 16, "bold"))\
+            .pack(anchor="w", padx=4, pady=(4, 6))
+        wrap = ctk.CTkScrollableFrame(page, fg_color="transparent")
+        wrap.pack(fill="both", expand=True, padx=4)
         headers = ["Type", "Component", "Rated", "Idle", "Detail"]
         widths = [80, 360, 80, 80, 220]
         for col, (h, w) in enumerate(zip(headers, widths)):
-            lbl = ctk.CTkLabel(wrap, text=h, font=("Segoe UI", 11, "bold"),
-                               text_color="#9aa7b5", anchor="w", width=w)
-            lbl.grid(row=0, column=col, padx=6, pady=(4, 8), sticky="w")
-
+            ctk.CTkLabel(wrap, text=h, font=("Segoe UI", 11, "bold"),
+                         text_color="#9aa7b5", anchor="w", width=w)\
+                .grid(row=0, column=col, padx=6, pady=(4, 8), sticky="w")
         snap = self.tracker.last_snapshot()
         components = snap.components if snap else self.tracker.meter.components
         for r, c in enumerate(components, start=1):
-            row = [c.kind.upper(),
-                   c.name,
-                   f"{c.tdp_watts:.0f} W",
-                   f"{c.idle_watts:.1f} W",
-                   c.detail]
+            row = [c.kind.upper(), c.name, f"{c.tdp_watts:.0f} W",
+                   f"{c.idle_watts:.1f} W", c.detail]
             for col, val in enumerate(row):
-                lbl = ctk.CTkLabel(wrap, text=val, font=("Segoe UI", 11),
-                                   anchor="w", width=widths[col])
-                lbl.grid(row=r, column=col, padx=6, pady=2, sticky="w")
-
+                ctk.CTkLabel(wrap, text=val, font=("Segoe UI", 11),
+                             anchor="w", width=widths[col])\
+                    .grid(row=r, column=col, padx=6, pady=2, sticky="w")
         total_tdp = sum(c.tdp_watts for c in components)
         total_idle = sum(c.idle_watts for c in components)
-        summary = ctk.CTkLabel(
-            parent,
+        ctk.CTkLabel(
+            page,
             text=f"Total rated draw: {total_tdp:.0f} W   ·   Estimated idle: {total_idle:.0f} W",
-            font=("Segoe UI", 11), text_color="#9aa7b5")
-        summary.pack(pady=(4, 8))
+            font=("Segoe UI", 11), text_color="#9aa7b5")\
+            .pack(pady=(8, 4))
+        return page
 
-    def _build_house_tab(self, parent) -> None:
+    def _build_house_page(self) -> ctk.CTkFrame:
+        page = ctk.CTkFrame(self.content, fg_color="transparent")
         self.house_cfg = HouseConfig.load()
         self.house_tab = HouseTab(
-            parent,
+            page,
             house_cfg=self.house_cfg,
             get_rate=lambda: self.config.tariff.flat_rate,
             get_pc_daily_tk=lambda: self.tracker.today_cost_tk(),
         )
+        return page
 
-    def _build_history_tab(self, parent) -> None:
-        self.history_chart = HistoryChart(parent, days=30)
-        self.history_chart.pack(fill="both", expand=True, padx=4, pady=4)
-
-        # Table of recent days
-        tbl_wrap = ctk.CTkScrollableFrame(parent, fg_color="transparent", height=140)
-        tbl_wrap.pack(fill="x", padx=4, pady=(4, 8))
+    def _build_history_page(self) -> ctk.CTkFrame:
+        page = ctk.CTkFrame(self.content, fg_color="transparent")
+        ctk.CTkLabel(page, text="Daily history",
+                     font=("Segoe UI", 16, "bold"))\
+            .pack(anchor="w", padx=4, pady=(4, 6))
+        self.history_chart = HistoryChart(page, days=30)
+        self.history_chart.pack(fill="x", padx=4, pady=(0, 4))
+        tbl_wrap = ctk.CTkScrollableFrame(page, fg_color="transparent")
+        tbl_wrap.pack(fill="both", expand=True, padx=4, pady=4)
         headers = ["Date", "Runtime", "kWh", "Cost (Tk)"]
         for col, h in enumerate(headers):
             ctk.CTkLabel(tbl_wrap, text=h, font=("Segoe UI", 11, "bold"),
                          text_color="#9aa7b5", anchor="w", width=140)\
                 .grid(row=0, column=col, padx=8, pady=(0, 4), sticky="w")
         self._history_table_wrap = tbl_wrap
+        return page
+
+    def _build_settings_page(self) -> ctk.CTkFrame:
+        page = ctk.CTkFrame(self.content, fg_color="transparent")
+        ctk.CTkLabel(page, text="Settings",
+                     font=("Segoe UI", 16, "bold"))\
+            .pack(anchor="w", padx=4, pady=(4, 6))
+        scroll = ctk.CTkScrollableFrame(page, fg_color="transparent")
+        scroll.pack(fill="both", expand=True, padx=4)
+        self._build_settings_tab(scroll)
+        return page
 
     def _build_settings_tab(self, parent) -> None:
         # --- Primary settings (what most people will touch) -----------------

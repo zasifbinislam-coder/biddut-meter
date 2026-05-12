@@ -6,7 +6,7 @@ from pathlib import Path
 
 APP_NAME = "Biddut Meter"
 APP_TAGLINE = "PC Electricity Tracker"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 APP_PUBLISHER = "Zasif Bin Islam"
 
 

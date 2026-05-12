@@ -140,7 +140,7 @@ class HouseTab:
         hdr = ctk.CTkLabel(
             self.parent,
             text="House Electricity Calculator",
-            font=("Segoe UI", 14, "bold"))
+            font=("Segoe UI", 16, "bold"))
         hdr.pack(anchor="w", padx=4, pady=(4, 2))
         sub = ctk.CTkLabel(
             self.parent,
@@ -149,6 +149,33 @@ class HouseTab:
             font=("Segoe UI", 10), text_color="#9aa7b5",
             justify="left")
         sub.pack(anchor="w", padx=4, pady=(0, 8))
+
+        # ---- BIG TOTAL PANEL (4 cards: daily kWh, daily Tk, monthly Tk, rate)
+        total_panel = ctk.CTkFrame(self.parent, fg_color="#15273f",
+                                    corner_radius=12)
+        total_panel.pack(fill="x", padx=4, pady=(0, 12))
+        for i in range(4):
+            total_panel.grid_columnconfigure(i, weight=1, uniform="totals")
+
+        def _make_total_cell(col: int, label: str) -> tuple:
+            cell = ctk.CTkFrame(total_panel, fg_color="transparent")
+            cell.grid(row=0, column=col, padx=10, pady=14, sticky="nsew")
+            ctk.CTkLabel(cell, text=label, font=("Segoe UI", 10),
+                         text_color="#9aa7b5").pack(anchor="w")
+            big = ctk.CTkLabel(cell, text="—",
+                                font=("Segoe UI", 22, "bold"),
+                                text_color="#3da6ff")
+            big.pack(anchor="w", pady=(2, 0))
+            sub_lbl = ctk.CTkLabel(cell, text="",
+                                    font=("Segoe UI", 10),
+                                    text_color="#7d8a98")
+            sub_lbl.pack(anchor="w")
+            return big, sub_lbl
+
+        self.t_kwh_big, self.t_kwh_sub = _make_total_cell(0, "Daily kWh (total)")
+        self.t_tk_big,  self.t_tk_sub  = _make_total_cell(1, "Daily cost")
+        self.t_bill_big, self.t_bill_sub = _make_total_cell(2, "Monthly bill (est.)")
+        self.t_rate_big, self.t_rate_sub = _make_total_cell(3, "Rate per unit")
 
         # Column headers
         col_hdr = ctk.CTkFrame(self.parent, fg_color="transparent")
@@ -180,7 +207,7 @@ class HouseTab:
         for a in list(self.cfg.appliances):
             self._add_row_widget(a)
 
-        # Add-appliance + Total bar
+        # Add-appliance button + PC share
         bottom = ctk.CTkFrame(self.parent, fg_color="transparent")
         bottom.pack(fill="x", padx=4, pady=(6, 4))
 
@@ -190,16 +217,11 @@ class HouseTab:
                                 command=self._add_blank_row)
         add_btn.pack(side="left")
 
-        self.total_label = ctk.CTkLabel(
-            bottom, text="Daily: Tk 0.00  ·  Monthly: Tk 0.00",
-            font=("Segoe UI", 12, "bold"), text_color="#3fb950")
-        self.total_label.pack(side="right")
-
         self.pc_share_label = ctk.CTkLabel(
-            self.parent, text="",
-            font=("Segoe UI", 10), text_color="#7d8a98",
+            bottom, text="",
+            font=("Segoe UI", 11), text_color="#7d8a98",
             justify="right")
-        self.pc_share_label.pack(anchor="e", padx=8, pady=(0, 4))
+        self.pc_share_label.pack(side="right")
 
         self._recalc()
 
@@ -241,17 +263,33 @@ class HouseTab:
         rate = self.get_rate()
         for r in self.rows:
             r.refresh_costs(rate)
+
         daily_kwh = self.cfg.total_daily_kwh()
+        monthly_kwh = daily_kwh * 30
         daily_tk = daily_kwh * rate
         monthly_tk = daily_tk * 30
-        self.total_label.configure(
-            text=(f"Daily: Tk {daily_tk:,.2f}  ({daily_kwh:.2f} kWh)   ·   "
-                  f"Monthly est: Tk {monthly_tk:,.0f}"))
+
+        # Big total panel
+        self.t_kwh_big.configure(text=f"{daily_kwh:.2f} kWh")
+        self.t_kwh_sub.configure(text=f"{monthly_kwh:.0f} kWh / month")
+
+        self.t_tk_big.configure(text=f"Tk {daily_tk:,.2f}")
+        self.t_tk_sub.configure(text=f"{daily_kwh:.2f} units / day")
+
+        self.t_bill_big.configure(text=f"Tk {monthly_tk:,.0f}")
+        self.t_bill_sub.configure(text="30-day estimate")
+
+        self.t_rate_big.configure(text=f"Tk {rate:.2f}")
+        self.t_rate_sub.configure(text="per kWh (unit)")
+
         pc_tk = self.get_pc_daily_tk()
         if pc_tk > 0 and daily_tk > 0:
             share = (pc_tk / daily_tk) * 100
             self.pc_share_label.configure(
-                text=f"PC (today, actual): Tk {pc_tk:.2f}  ·  "
+                text=f"PC today (actual tracked): Tk {pc_tk:.2f}  ·  "
                      f"{share:.1f}% of house total")
+        elif pc_tk > 0:
+            self.pc_share_label.configure(
+                text=f"PC today (actual tracked): Tk {pc_tk:.2f}")
         else:
             self.pc_share_label.configure(text="")
