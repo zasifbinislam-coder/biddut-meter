@@ -63,7 +63,7 @@ The installer lands in `dist_installer\`.
 
 ## Tariff source
 
-Energy rates are based on the DPDC residential (LT-A) schedule effective Feb 2024. The DPDC tariff page can be opened directly from the Settings tab to verify the current rate. Update the flat rate field if the schedule changes.
+Energy rates are based on the DPDC residential (LT-A) schedule set by BERC, effective June 2026. The DPDC tariff page can be opened directly from the Settings tab to verify the current rate. Update the flat rate field if the schedule changes.
 
 ## Accuracy
 

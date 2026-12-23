@@ -161,7 +161,7 @@ class SetupWizard(ctk.CTkToplevel):
         ctk.CTkLabel(
             sec3,
             text=("Apnar DPDC bill nin — total amount ÷ total units = effective rate. "
-                  "Na janle 7.00 thakte den (DPDC residential, mid slab + VAT)."),
+                  "Na janle 8.00 thakte den (DPDC residential, mid slab + VAT)."),
             font=("Segoe UI", 10), text_color="#7d8a98",
             wraplength=self.WIDTH - 80, justify="left")\
             .pack(anchor="w", padx=14, pady=(0, 6))
@@ -171,7 +171,7 @@ class SetupWizard(ctk.CTkToplevel):
         ctk.CTkEntry(row3, textvariable=self.rate_var, width=140,
                      font=("Segoe UI", 14, "bold"))\
             .pack(side="left")
-        ctk.CTkLabel(row3, text="Tk / kWh  (default 7.00)",
+        ctk.CTkLabel(row3, text="Tk / kWh  (default 8.00)",
                      font=("Segoe UI", 11), text_color="#9aa7b5")\
             .pack(side="left", padx=(10, 0))
 

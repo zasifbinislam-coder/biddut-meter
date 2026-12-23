@@ -1,6 +1,6 @@
 """DPDC residential electricity tariff calculator (Bangladesh).
 
-Tariff used: DPDC LT-A "Residential Domestic" schedule effective Feb 2024.
+Tariff used: DPDC LT-A "Residential Domestic" schedule set by BERC, effective bill month June 2026.
 This is the schedule that applies to ordinary household connections in Dhaka,
 NOT commercial / factory / agricultural tariff.
 
@@ -10,12 +10,13 @@ monthly consumption, so the PC's cost is the *marginal* cost on top of the rest
 of the home's usage.
 
   Slab            Tk/kWh
-  0 - 75          4.63
-  76 - 200        6.30
-  201 - 300       6.62
-  301 - 400       6.99
-  401 - 600       10.96
-  > 600           12.63
+  0 - 50          4.63   (lifeline: only if the month's TOTAL is <= 50)
+  0 - 75          5.26
+  76 - 200        8.50
+  201 - 300       9.10
+  301 - 400       9.62
+  401 - 600       15.01
+  > 600           17.35
 
 On top of energy charges, a residential bill also includes:
   - Demand charge: ~42 Tk/kW/month (fixed)
@@ -30,7 +31,7 @@ Two modes:
   - tiered (default, recommended): uses the slab schedule above + your
     household's baseline monthly consumption. Honest marginal Tk/kWh.
   - flat: a single Tk/kWh rate. Use this if you'd rather just budget against
-    a single number. Default flat rate (~7.00 Tk) matches typical Dhaka
+    a single number. Default flat rate (~8.00 Tk) matches typical Dhaka
     residential effective rates including VAT.
 """
 from __future__ import annotations
@@ -39,22 +40,27 @@ from dataclasses import dataclass
 from typing import List
 
 
-# DPDC residential (LT-A) slab tariff in Tk/kWh, effective Feb 2024.
+# DPDC residential (LT-A) slab tariff in Tk/kWh, effective June 2026.
 # Energy charge only — VAT applied on top in cost_for_pc().
+TARIFF_VERSION = "2026-06"
+LIFELINE_LIMIT_KWH = 50
+LIFELINE_RATE = 4.63
 RESIDENTIAL_SLABS: List[tuple[int, float]] = [
     # (upper_bound_kwh, rate_tk_per_kwh)
-    (75,    4.63),
-    (200,   6.30),
-    (300,   6.62),
-    (400,   6.99),
-    (600,  10.96),
-    (10**9, 12.63),
+    (75,    5.26),
+    (200,   8.50),
+    (300,   9.10),
+    (400,   9.62),
+    (600,  15.01),
+    (10**9, 17.35),
 ]
 
 # Default flat rate ~ effective residential rate including VAT for a household
-# at the 200–400 kWh slab (typical Dhaka home without AC). With AC the effective
+# at the 200–300 kWh slab (typical Dhaka home without AC). With AC the effective
 # rate climbs into the 10+ Tk range, so prefer tiered mode if you run AC.
-DEFAULT_FLAT_RATE_TK_PER_KWH = 7.00
+DEFAULT_FLAT_RATE_TK_PER_KWH = 8.00
+# Default shipped before TARIFF_VERSION existed; see from_dict().
+OLD_DEFAULT_FLAT_RATE = 7.00
 
 
 @dataclass
@@ -74,13 +80,19 @@ class TariffConfig:
             "flat_rate": self.flat_rate,
             "baseline_household_kwh": self.baseline_household_kwh,
             "vat_pct": self.vat_pct,
+            "tariff_version": TARIFF_VERSION,
         }
 
     @classmethod
     def from_dict(cls, d: dict) -> "TariffConfig":
+        flat_rate = float(d.get("flat_rate", DEFAULT_FLAT_RATE_TK_PER_KWH))
+        # A config saved before the June 2026 tariff that still holds the old
+        # default moves to the new one. Any other rate was typed by the user.
+        if "tariff_version" not in d and flat_rate == OLD_DEFAULT_FLAT_RATE:
+            flat_rate = DEFAULT_FLAT_RATE_TK_PER_KWH
         return cls(
             mode=d.get("mode", "flat"),
-            flat_rate=float(d.get("flat_rate", DEFAULT_FLAT_RATE_TK_PER_KWH)),
+            flat_rate=flat_rate,
             baseline_household_kwh=float(d.get("baseline_household_kwh", 250.0)),
             vat_pct=float(d.get("vat_pct", 5.0)),
         )
@@ -88,6 +100,8 @@ class TariffConfig:
 
 def _slab_cost(kwh: float) -> float:
     """Cumulative cost of `kwh` units under residential slabs (energy only)."""
+    if kwh <= LIFELINE_LIMIT_KWH:
+        return max(kwh, 0.0) * LIFELINE_RATE
     cost = 0.0
     remaining = kwh
     prev = 0

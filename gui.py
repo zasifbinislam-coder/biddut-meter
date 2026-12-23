@@ -466,10 +466,11 @@ class Dashboard(ctk.CTk):
 
         notes = ctk.CTkLabel(
             parent,
-            text=("DPDC residential (LT-A) tariff, Feb 2024:\n"
-                  "    0-75 units = 4.63        301-400 = 6.99\n"
-                  "    76-200     = 6.30        401-600 = 10.96\n"
-                  "    201-300    = 6.62        > 600   = 12.63\n"
+            text=("DPDC residential (LT-A) tariff, June 2026:\n"
+                  "    0-75 units = 5.26        301-400 = 9.62\n"
+                  "    76-200     = 8.50        401-600 = 15.01\n"
+                  "    201-300    = 9.10        > 600   = 17.35\n"
+                  "    Lifeline (total 50 units or less) = 4.63\n"
                   "  • Wall draw = component draw / 0.85 (PSU efficiency).\n"
                   "  • NVIDIA GPU power is read live via NVML; CPU = TDP x utilisation."),
             justify="left",
