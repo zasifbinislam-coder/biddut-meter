@@ -7,3 +7,5 @@ pillow>=10.0
 plyer>=2.1
 requests>=2.31
 beautifulsoup4>=4.12
+pythonnet>=3.0
+pywin32>=306

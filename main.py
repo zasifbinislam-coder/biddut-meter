@@ -168,6 +168,10 @@ def main() -> None:
             try:
                 dash.inline_budget_var.set(str(int(cfg.budget_tk_monthly)))
                 dash.inline_rate_var.set(f"{cfg.tariff.flat_rate:.2f}")
+                # The Settings tab too, or its Save would undo the wizard
+                dash.budget_var.set(str(cfg.budget_tk_monthly))
+                dash.rate_var.set(f"{cfg.tariff.flat_rate:.2f}")
+                dash.connection_var.set(cfg.tariff.connection)
             except Exception:
                 pass
             dash.deiconify()
