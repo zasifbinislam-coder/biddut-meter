@@ -2,7 +2,10 @@
 
 Tariff used: DPDC LT-A "Residential Domestic" schedule set by BERC, effective bill month June 2026.
 This is the schedule that applies to ordinary household connections in Dhaka,
-NOT commercial / factory / agricultural tariff.
+NOT factory / agricultural tariff.
+
+Commercial and office connections (LT-E) are also supported: one flat rate of
+15.36 Tk/kWh with no slabs. Peak/off-peak metering is not modelled.
 
 DPDC slabs are *cumulative* — only the units that fall into a higher slab are
 billed at that slab's rate. The slab a household lands in depends on its TOTAL
@@ -62,6 +65,14 @@ DEFAULT_FLAT_RATE_TK_PER_KWH = 8.00
 # Default shipped before TARIFF_VERSION existed; see from_dict().
 OLD_DEFAULT_FLAT_RATE = 7.00
 
+# Commercial & office (LT-E) flat energy rate, BERC June 2026. No slabs.
+COMMERCIAL_RATE = 15.36
+# Suggested "flat mode" rate per connection type, 5% VAT included.
+DEFAULT_RATE_BY_CONNECTION = {
+    "residential": DEFAULT_FLAT_RATE_TK_PER_KWH,
+    "commercial": 16.13,
+}
+
 
 @dataclass
 class TariffConfig:
@@ -73,6 +84,7 @@ class TariffConfig:
     flat_rate: float = DEFAULT_FLAT_RATE_TK_PER_KWH
     baseline_household_kwh: float = 250.0
     vat_pct: float = 5.0
+    connection: str = "residential"   # or "commercial"
 
     def to_dict(self):
         return {
@@ -80,6 +92,7 @@ class TariffConfig:
             "flat_rate": self.flat_rate,
             "baseline_household_kwh": self.baseline_household_kwh,
             "vat_pct": self.vat_pct,
+            "connection": self.connection,
             "tariff_version": TARIFF_VERSION,
         }
 
@@ -95,6 +108,7 @@ class TariffConfig:
             flat_rate=flat_rate,
             baseline_household_kwh=float(d.get("baseline_household_kwh", 250.0)),
             vat_pct=float(d.get("vat_pct", 5.0)),
+            connection=d.get("connection", "residential"),
         )
 
 
@@ -120,6 +134,8 @@ def cost_for_pc(pc_kwh: float, cfg: TariffConfig) -> float:
     """Tk cost for `pc_kwh` of PC-only consumption this month."""
     if cfg.mode == "flat":
         return pc_kwh * cfg.flat_rate
+    if cfg.connection == "commercial":
+        return pc_kwh * COMMERCIAL_RATE * (1 + cfg.vat_pct / 100.0)
     # Tiered: marginal cost on top of baseline household usage
     base = cfg.baseline_household_kwh
     energy_only = _slab_cost(base + pc_kwh) - _slab_cost(base)

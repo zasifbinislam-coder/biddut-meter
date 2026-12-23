@@ -15,6 +15,7 @@ from typing import Callable
 import customtkinter as ctk
 
 from tracker import AppConfig
+from electricity import DEFAULT_RATE_BY_CONNECTION
 from branding import APP_NAME, apply_window_icon
 from psu_lookup import lookup as psu_lookup, all_brands
 
@@ -23,7 +24,7 @@ class SetupWizard(ctk.CTkToplevel):
     """Modal first-run wizard. Calls on_finish(config) when done."""
 
     WIDTH = 680
-    HEIGHT = 640
+    HEIGHT = 680
 
     def __init__(self, master, config: AppConfig,
                  on_finish: Callable[[AppConfig], None]):
@@ -161,17 +162,28 @@ class SetupWizard(ctk.CTkToplevel):
         ctk.CTkLabel(
             sec3,
             text=("Apnar DPDC bill nin — total amount ÷ total units = effective rate. "
-                  "Na janle 8.00 thakte den (DPDC residential, mid slab + VAT)."),
+                  "Na janle nicher line type bachai korlei rate boshe jabe."),
             font=("Segoe UI", 10), text_color="#7d8a98",
             wraplength=self.WIDTH - 80, justify="left")\
             .pack(anchor="w", padx=14, pady=(0, 6))
         self.rate_var = tk.StringVar(value=f"{self.config.tariff.flat_rate:.2f}")
+        self.connection_var = tk.StringVar(value=self.config.tariff.connection)
+        kinds = ctk.CTkFrame(sec3, fg_color="transparent")
+        kinds.pack(fill="x", padx=14, pady=(0, 8))
+        for value, label in (("residential", "Basa (residential)"),
+                             ("commercial", "Commercial / office")):
+            ctk.CTkRadioButton(
+                kinds, text=label, value=value, variable=self.connection_var,
+                font=("Segoe UI", 11),
+                command=lambda: self.rate_var.set(
+                    f"{DEFAULT_RATE_BY_CONNECTION[self.connection_var.get()]:.2f}"))\
+                .pack(side="left", padx=(0, 18))
         row3 = ctk.CTkFrame(sec3, fg_color="transparent")
         row3.pack(fill="x", padx=14, pady=(0, 12))
         ctk.CTkEntry(row3, textvariable=self.rate_var, width=140,
                      font=("Segoe UI", 14, "bold"))\
             .pack(side="left")
-        ctk.CTkLabel(row3, text="Tk / kWh  (default 8.00)",
+        ctk.CTkLabel(row3, text="Tk / kWh  (VAT soho)",
                      font=("Segoe UI", 11), text_color="#9aa7b5")\
             .pack(side="left", padx=(10, 0))
 
@@ -259,6 +271,7 @@ class SetupWizard(ctk.CTkToplevel):
             self.config.psu_watts = watts
         self.config.budget_tk_monthly = budget
         self.config.tariff.flat_rate = rate
+        self.config.tariff.connection = self.connection_var.get()
         self.config.first_run_complete = True
         self.config.save()
         self._close_and_finish()

@@ -10,7 +10,7 @@ from typing import List
 import customtkinter as ctk
 
 from tracker import AppConfig, DataStore, Tracker
-from electricity import cost_for_pc
+from electricity import DEFAULT_RATE_BY_CONNECTION, cost_for_pc
 from branding import apply_window_icon as _apply_window_icon
 from house import HouseConfig
 from house_tab import HouseTab
@@ -406,14 +406,25 @@ class Dashboard(ctk.CTk):
                         variable=self.notify_var)\
             .grid(row=3, column=1, sticky="w", padx=(20, 0), pady=(0, 8))
 
+        ctk.CTkLabel(primary, text="Connection type (sets the rate)",
+                     font=("Segoe UI", 12, "bold")).grid(row=4, column=0,
+                                                         sticky="w", pady=(6, 0))
+        self.connection_var = tk.StringVar(value=self.config.tariff.connection)
+        ctk.CTkOptionMenu(
+            primary, values=list(DEFAULT_RATE_BY_CONNECTION), width=160,
+            variable=self.connection_var,
+            command=lambda c: self.rate_var.set(
+                f"{DEFAULT_RATE_BY_CONNECTION[c]:.2f}"))\
+            .grid(row=5, column=0, sticky="w", pady=(0, 8))
+
         save_btn = ctk.CTkButton(primary, text="Save settings",
                                  command=self._save_settings, width=200)
-        save_btn.grid(row=4, column=0, sticky="w", pady=(12, 0))
+        save_btn.grid(row=6, column=0, sticky="w", pady=(12, 0))
 
         self.save_feedback = ctk.CTkLabel(primary, text="",
                                           font=("Segoe UI", 11),
                                           text_color="#3fb950")
-        self.save_feedback.grid(row=4, column=1, sticky="w",
+        self.save_feedback.grid(row=6, column=1, sticky="w",
                                 padx=(20, 0), pady=(12, 0))
 
         # Tip for picking the right rate
@@ -471,6 +482,7 @@ class Dashboard(ctk.CTk):
                   "    76-200     = 8.50        401-600 = 15.01\n"
                   "    201-300    = 9.10        > 600   = 17.35\n"
                   "    Lifeline (total 50 units or less) = 4.63\n"
+                  "Commercial / office: 15.36 flat (peak/off-peak meters differ)\n"
                   "  • Wall draw = component draw / 0.85 (PSU efficiency).\n"
                   "  • NVIDIA GPU power is read live via NVML; CPU = TDP x utilisation."),
             justify="left",
@@ -513,7 +525,10 @@ class Dashboard(ctk.CTk):
             self.config.tariff.mode = self.mode_var.get()
             self.config.tariff.flat_rate = float(self.rate_var.get())
             self.config.tariff.baseline_household_kwh = float(self.base_var.get())
+            self.config.tariff.connection = self.connection_var.get()
             self.config.save()
+            # Keep the top-bar rate box from overwriting this with an old value
+            self.inline_rate_var.set(f"{self.config.tariff.flat_rate:.2f}")
             self.save_feedback.configure(text="Saved.", text_color="#3fb950")
         except ValueError:
             self.save_feedback.configure(text="Invalid number entered.",
