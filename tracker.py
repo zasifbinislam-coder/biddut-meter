@@ -10,7 +10,7 @@ from datetime import datetime, date, time as dtime, timedelta
 from pathlib import Path
 from typing import Callable, Dict, Optional
 
-from electricity import TariffConfig, cost_for_pc
+from electricity import TariffConfig, cost_for_pc, day_peak_kwh, peak_seconds
 from power import PowerMeter, PowerSnapshot
 from system_uptime import last_session_start, session_uptime_s
 
@@ -203,6 +203,7 @@ class Tracker:
         self._session_start = time.time()
         self._session_runtime_s = 0.0
         self._session_kwh = 0.0
+        self._session_peak_kwh = 0.0
         self._last_snapshot: Optional[PowerSnapshot] = None
         self._last_save = time.time()
 
@@ -218,7 +219,8 @@ class Tracker:
 
     def session_cost_tk(self) -> float:
         with self._lock:
-            return cost_for_pc(self._session_kwh, self.config.tariff)
+            return cost_for_pc(self._session_kwh, self.config.tariff,
+                               self._session_peak_kwh)
 
     def today_runtime_s(self) -> float:
         with self._lock:
@@ -229,7 +231,9 @@ class Tracker:
             return self.data.daily.get(_today_key(), {}).get("kwh", 0.0)
 
     def today_cost_tk(self) -> float:
-        return cost_for_pc(self.today_kwh(), self.config.tariff)
+        with self._lock:
+            peak = day_peak_kwh(self.data.daily.get(_today_key(), {}))
+        return cost_for_pc(self.today_kwh(), self.config.tariff, peak)
 
     def month_kwh(self) -> float:
         prefix = _today_key()[:7]  # "YYYY-MM"
@@ -237,7 +241,10 @@ class Tracker:
             return sum(v.get("kwh", 0.0) for k, v in self.data.daily.items() if k.startswith(prefix))
 
     def month_cost_tk(self) -> float:
-        return cost_for_pc(self.month_kwh(), self.config.tariff)
+        prefix = _today_key()[:7]
+        with self._lock:
+            peak = sum(day_peak_kwh(v) for k, v in self.data.daily.items() if k.startswith(prefix))
+        return cost_for_pc(self.month_kwh(), self.config.tariff, peak)
 
     def last_snapshot(self) -> Optional[PowerSnapshot]:
         with self._lock:
@@ -354,9 +361,14 @@ class Tracker:
             key = _today_key()
             day = self.data.daily.setdefault(key, {"runtime_s": 0.0, "kwh": 0.0})
             day["runtime_s"] += dt
+            now = time.time()
+            peak = kwh * peak_seconds(now - dt, now) / dt if dt > 0 else 0.0
+            self._session_peak_kwh += peak
+            day["peak_kwh"] = day_peak_kwh(day) + peak
             day["kwh"] += kwh
             # Also keep per-day cost as a snapshot — useful for history charts
-            day["cost_tk"] = cost_for_pc(day["kwh"], self.config.tariff)
+            day["cost_tk"] = cost_for_pc(day["kwh"], self.config.tariff,
+                                         day["peak_kwh"])
 
     def _flush(self) -> None:
         with self._lock:
@@ -402,6 +414,7 @@ class Tracker:
 
         added_kwh = 0.0
         added_s = 0.0
+        added_peak = 0.0
 
         with self._lock:
             cur = start
@@ -418,9 +431,13 @@ class Tracker:
                 key = day_obj.isoformat()
                 day = self.data.daily.setdefault(
                     key, {"runtime_s": 0.0, "kwh": 0.0})
+                seg_peak = watts * peak_seconds(cur, seg_end) / 3600.0 / 1000.0
                 day["runtime_s"] += seg_s
+                day["peak_kwh"] = day_peak_kwh(day) + seg_peak
                 day["kwh"] += seg_kwh
-                day["cost_tk"] = cost_for_pc(day["kwh"], self.config.tariff)
+                day["cost_tk"] = cost_for_pc(day["kwh"], self.config.tariff,
+                                             day["peak_kwh"])
+                added_peak += seg_peak
                 self.data.total_runtime_s += seg_s
                 self.data.total_kwh += seg_kwh
 
@@ -434,7 +451,7 @@ class Tracker:
             except Exception as e:
                 print(f"[tracker] catch-up save error: {e}")
 
-        added_tk = cost_for_pc(added_kwh, self.config.tariff)
+        added_tk = cost_for_pc(added_kwh, self.config.tariff, added_peak)
         hours = added_s / 3600.0
         print(f"[tracker] caught up {hours:.2f} h of prior uptime "
               f"-> {added_kwh:.3f} kWh (~Tk {added_tk:.2f}) at {watts:.0f} W")

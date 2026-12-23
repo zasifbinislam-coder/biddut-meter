@@ -171,7 +171,8 @@ class SetupWizard(ctk.CTkToplevel):
         kinds = ctk.CTkFrame(sec3, fg_color="transparent")
         kinds.pack(fill="x", padx=14, pady=(0, 8))
         for value, label in (("residential", "Basa (residential)"),
-                             ("commercial", "Commercial / office")):
+                             ("commercial", "Commercial / office"),
+                             ("commercial-tou", "Commercial (peak/off-peak)")):
             ctk.CTkRadioButton(
                 kinds, text=label, value=value, variable=self.connection_var,
                 font=("Segoe UI", 11),

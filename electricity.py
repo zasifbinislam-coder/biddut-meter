@@ -5,7 +5,8 @@ This is the schedule that applies to ordinary household connections in Dhaka,
 NOT factory / agricultural tariff.
 
 Commercial and office connections (LT-E) are also supported: one flat rate of
-15.36 Tk/kWh with no slabs. Peak/off-peak metering is not modelled.
+15.36 Tk/kWh with no slabs. Commercial meters with time-of-use billing pay
+18.43 from 5pm to 11pm and 13.82 the rest of the day ("commercial-tou").
 
 DPDC slabs are *cumulative* — only the units that fall into a higher slab are
 billed at that slab's rate. The slab a household lands in depends on its TOTAL
@@ -40,6 +41,7 @@ Two modes:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import List
 
 
@@ -67,10 +69,19 @@ OLD_DEFAULT_FLAT_RATE = 7.00
 
 # Commercial & office (LT-E) flat energy rate, BERC June 2026. No slabs.
 COMMERCIAL_RATE = 15.36
+# Commercial time-of-use (LT-E), local time.
+PEAK_RATE = 18.43
+OFFPEAK_RATE = 13.82
+PEAK_START_HOUR = 17
+PEAK_END_HOUR = 23
+# Used only where the time of use is unknown: the peak share of a full day.
+PEAK_SHARE = (PEAK_END_HOUR - PEAK_START_HOUR) / 24.0
 # Suggested "flat mode" rate per connection type, 5% VAT included.
 DEFAULT_RATE_BY_CONNECTION = {
     "residential": DEFAULT_FLAT_RATE_TK_PER_KWH,
     "commercial": 16.13,
+    # Round-the-clock average; only the House tab uses it for this type.
+    "commercial-tou": 15.72,
 }
 
 
@@ -84,7 +95,7 @@ class TariffConfig:
     flat_rate: float = DEFAULT_FLAT_RATE_TK_PER_KWH
     baseline_household_kwh: float = 250.0
     vat_pct: float = 5.0
-    connection: str = "residential"   # or "commercial"
+    connection: str = "residential"   # "commercial" or "commercial-tou"
 
     def to_dict(self):
         return {
@@ -130,8 +141,36 @@ def _slab_cost(kwh: float) -> float:
     return cost
 
 
-def cost_for_pc(pc_kwh: float, cfg: TariffConfig) -> float:
-    """Tk cost for `pc_kwh` of PC-only consumption this month."""
+def peak_seconds(start_ts: float, end_ts: float) -> float:
+    """Seconds of [start_ts, end_ts] (epoch) that fall in local peak hours."""
+    total = 0.0
+    day = datetime.fromtimestamp(start_ts).replace(
+        hour=0, minute=0, second=0, microsecond=0)
+    while day.timestamp() < end_ts:
+        lo = max(start_ts, day.replace(hour=PEAK_START_HOUR).timestamp())
+        hi = min(end_ts, day.replace(hour=PEAK_END_HOUR).timestamp())
+        total += max(0.0, hi - lo)
+        day += timedelta(days=1)
+    return total
+
+
+def day_peak_kwh(day: dict) -> float:
+    """Peak-hour kWh of a history entry. Entries saved before time-of-use
+    support have no record of it, so they get the average share."""
+    return day.get("peak_kwh", day.get("kwh", 0.0) * PEAK_SHARE)
+
+
+def cost_for_pc(pc_kwh: float, cfg: TariffConfig,
+                peak_kwh: float | None = None) -> float:
+    """Tk cost for `pc_kwh` of PC-only consumption this month.
+
+    `peak_kwh` is the part of `pc_kwh` used in peak hours; it matters only for
+    commercial time-of-use connections.
+    """
+    if cfg.connection == "commercial-tou":
+        peak = pc_kwh * PEAK_SHARE if peak_kwh is None else peak_kwh
+        energy = peak * PEAK_RATE + (pc_kwh - peak) * OFFPEAK_RATE
+        return energy * (1 + cfg.vat_pct / 100.0)
     if cfg.mode == "flat":
         return pc_kwh * cfg.flat_rate
     if cfg.connection == "commercial":

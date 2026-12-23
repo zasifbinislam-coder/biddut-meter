@@ -10,7 +10,7 @@ from typing import List
 import customtkinter as ctk
 
 from tracker import AppConfig, DataStore, Tracker
-from electricity import DEFAULT_RATE_BY_CONNECTION, cost_for_pc
+from electricity import DEFAULT_RATE_BY_CONNECTION, cost_for_pc, day_peak_kwh
 from branding import apply_window_icon as _apply_window_icon
 from house import HouseConfig
 from house_tab import HouseTab
@@ -482,7 +482,9 @@ class Dashboard(ctk.CTk):
                   "    76-200     = 8.50        401-600 = 15.01\n"
                   "    201-300    = 9.10        > 600   = 17.35\n"
                   "    Lifeline (total 50 units or less) = 4.63\n"
-                  "Commercial / office: 15.36 flat (peak/off-peak meters differ)\n"
+                  "Commercial / office: 15.36 flat\n"
+                  "commercial-tou: 18.43 (5pm-11pm), 13.82 other hours;\n"
+                  "    the rate box is not used for PC cost\n"
                   "  • Wall draw = component draw / 0.85 (PSU efficiency).\n"
                   "  • NVIDIA GPU power is read live via NVML; CPU = TDP x utilisation."),
             justify="left",
@@ -592,7 +594,8 @@ class Dashboard(ctk.CTk):
         # History chart + table
         if hasattr(self, "history_chart"):
             values = [(k, v.get("cost_tk", cost_for_pc(v.get("kwh", 0.0),
-                                                       self.config.tariff)))
+                                                       self.config.tariff,
+                                                       day_peak_kwh(v))))
                       for k, v in sorted(self.data.daily.items())]
             self.history_chart.set_data(values)
             self._refresh_history_table()
@@ -601,7 +604,7 @@ class Dashboard(ctk.CTk):
         self.status.configure(
             text=f"Poll interval {self.config.poll_interval_s:.1f}s  ·  "
                  f"Lifetime total: {self.data.total_kwh:.3f} kWh, "
-                 f"{_fmt_tk(cost_for_pc(self.data.total_kwh, self.config.tariff))}")
+                 f"{_fmt_tk(cost_for_pc(self.data.total_kwh, self.config.tariff, sum(day_peak_kwh(v) for v in list(self.data.daily.values()))))}")
 
         # Refresh house tab totals (PC share moves as today grows)
         try:
@@ -622,7 +625,8 @@ class Dashboard(ctk.CTk):
         rows = sorted(self.data.daily.items(), reverse=True)[:14]
         for r, (day, vals) in enumerate(rows, start=1):
             cost = vals.get("cost_tk", cost_for_pc(vals.get("kwh", 0.0),
-                                                   self.config.tariff))
+                                                   self.config.tariff,
+                                                   day_peak_kwh(vals)))
             cols = [day,
                     _fmt_duration(vals.get("runtime_s", 0.0)),
                     f"{vals.get('kwh', 0.0):.3f}",
