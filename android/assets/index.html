@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Biddut Bill</title>
+<style>
+  body { margin:0; padding:16px; background:#0f1720; color:#e8eef5; font:16px/1.4 sans-serif; }
+  h1 { margin:0 0 12px; font-size:22px; }
+  .card { background:#1a2533; border-radius:14px; padding:14px; margin-bottom:12px; }
+  .total { font-size:38px; font-weight:700; color:#ffd84d; }
+  .muted { color:#93a4b8; font-size:13px; }
+  .tabs { display:flex; gap:8px; margin-bottom:12px; }
+  button, select, input { font:inherit; color:inherit; background:#243246; border:1px solid #34465f; border-radius:10px; padding:10px; box-sizing:border-box; }
+  .tabs button { flex:1; }
+  .tabs button.on { background:#1c64b4; border-color:#1c64b4; }
+  select, input { width:100%; }
+  .row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:8px; }
+  .head { display:flex; gap:8px; }
+  .head button { flex:none; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; font-size:14px; }
+  td { padding:3px 0; } td + td { text-align:right; }
+  .wide { width:100%; }
+</style>
+</head>
+<body>
+<h1>⚡ বিদ্যুৎ বিল হিসাব</h1>
+<div class="tabs">
+  <button data-c="residential">বাসা</button>
+  <button data-c="commercial">দোকান / অফিস</button>
+</div>
+<div class="card">
+  <div class="muted">মাসিক আনুমানিক বিল (৩০ দিন)</div>
+  <div class="total" id="total"></div>
+  <div class="muted" id="units"></div>
+  <table id="lines"></table>
+  <div class="muted">DPDC, জুন ২০২৬ রেট, ৫% VAT সহ। Demand charge, service charge ও meter ভাড়া ধরা হয়নি।</div>
+</div>
+<div id="items"></div>
+<button class="wide" id="add">+ যন্ত্র যোগ করুন</button>
+<script src="calc.js"></script>
+<script>
+  const KEY = 'biddut-bill-v1';
+  let state = { connection: 'residential', items: [
+    { name: 'Ceiling fan', watts: 75, qty: 2, hours: 12 },
+    { name: 'LED bulb 12 W', watts: 12, qty: 4, hours: 6 },
+    { name: 'Refrigerator (medium, 250-400 L)', watts: 80, qty: 1, hours: 24 } ] };
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (saved && Array.isArray(saved.items)) state = saved;
+  } catch (e) {}
+
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props) => Object.assign(document.createElement(tag), props);
+  const tk = (n) => '৳ ' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function update() {
+    localStorage.setItem(KEY, JSON.stringify(state));
+    const kwh = calc.monthlyKwh(state.items);
+    const b = calc.bill(kwh, state.connection);
+    $('total').textContent = tk(b.total);
+    $('units').textContent = kwh.toFixed(1) + ' ইউনিট (kWh)';
+    $('lines').replaceChildren(...b.lines.filter((l) => l.units > 0)
+      .map((l) => [l.units.toFixed(1) + ' ইউনিট × ' + l.rate.toFixed(2), tk(l.units * l.rate)])
+      .concat([['VAT ৫%', tk(b.vat)]])
+      .map((cells) => {
+        const tr = el('tr');
+        tr.append(...cells.map((c) => el('td', { textContent: c })));
+        return tr;
+      }));
+    document.querySelectorAll('.tabs button').forEach((x) =>
+      x.classList.toggle('on', x.dataset.c === state.connection));
+  }
+
+  function field(item, key, label) {
+    const wrap = el('label', { className: 'muted', textContent: label });
+    const input = el('input', { type: 'number', inputMode: 'decimal', min: 0, value: item[key] });
+    input.oninput = () => { item[key] = input.value; update(); };
+    wrap.append(input);
+    return wrap;
+  }
+
+  function render() {
+    $('items').replaceChildren(...state.items.map((item, i) => {
+      const card = el('div', { className: 'card' });
+      const select = el('select');
+      select.append(...Object.keys(calc.PRESETS).map((n) => el('option', { value: n, textContent: n })));
+      select.value = item.name;
+      select.onchange = () => { item.name = select.value; item.watts = calc.PRESETS[item.name]; render(); };
+      const remove = el('button', { textContent: '✕', ariaLabel: 'মুছুন' });
+      remove.onclick = () => { state.items.splice(i, 1); render(); };
+      const head = el('div', { className: 'head' });
+      head.append(select, remove);
+      const row = el('div', { className: 'row' });
+      row.append(field(item, 'watts', 'ওয়াট'), field(item, 'qty', 'সংখ্যা'), field(item, 'hours', 'ঘণ্টা/দিন'));
+      card.append(head, row);
+      return card;
+    }));
+    update();
+  }
+
+  $('add').onclick = () => {
+    state.items.push({ name: 'Ceiling fan', watts: 75, qty: 1, hours: 6 });
+    render();
+  };
+  document.querySelectorAll('.tabs button').forEach((x) =>
+    x.onclick = () => { state.connection = x.dataset.c; update(); });
+  render();
+</script>
+</body>
+</html>

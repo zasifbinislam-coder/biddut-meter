@@ -1,10 +1,13 @@
 """System tray icon. Optional — only loads if pystray + PIL are happy."""
 from __future__ import annotations
 
+import sys
 import threading
 from typing import Callable
 
 try:
+    if sys.platform == "darwin":
+        raise ImportError("no tray on macOS: it needs the main thread Tk owns")
     import pystray  # type: ignore
     from PIL import Image, ImageDraw  # type: ignore
     _OK = True

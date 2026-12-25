@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 import time
 from datetime import datetime, timezone
 from typing import Optional
@@ -67,6 +68,21 @@ def _query_last_resume_event() -> Optional[float]:
         return None
 
 
+def _parse_waketime(text: str) -> Optional[float]:
+    """Read `sysctl kern.waketime`. Zero means the Mac hasn't slept since boot."""
+    m = re.search(r"sec = (\d+)", text)
+    return float(m.group(1)) or None if m else None
+
+
+def _query_last_mac_wake() -> Optional[float]:
+    try:
+        proc = subprocess.run(["/usr/sbin/sysctl", "-n", "kern.waketime"],
+                              capture_output=True, text=True, timeout=6)
+        return _parse_waketime(proc.stdout)
+    except Exception:
+        return None
+
+
 def last_session_start() -> float:
     """Best estimate of when the PC was actually turned on this session.
 
@@ -78,7 +94,8 @@ def last_session_start() -> float:
         return _CACHED["ts"]
 
     boot = float(psutil.boot_time())
-    resume = _query_last_resume_event()
+    resume = (_query_last_mac_wake() if sys.platform == "darwin"
+              else _query_last_resume_event())
     if resume is not None:
         # Take whichever is more recent. Resume events happen every wake from
         # sleep / hibernate / Fast Startup, so this naturally picks the right

@@ -42,6 +42,26 @@ pyinstaller BiddutMeter.spec --noconfirm --clean
 
 The installer lands in `dist_installer\`.
 
+## Build the macOS app and DMG
+
+```sh
+pip install psutil customtkinter pillow pyinstaller
+./build_mac.sh
+```
+
+The DMG lands in `dist_installer/`. It is built for the Mac's own architecture and is not signed or notarized, so a downloaded copy needs approval in System Settings > Privacy & Security. All wattage on macOS is an estimate, and there is no menu bar icon: click the Dock icon to reopen the window.
+
+## Android bill calculator
+
+A separate offline app in `android/`: add appliances, get the estimated monthly bill (June 2026 residential or commercial rate, 5% VAT, no fixed charges). It does not measure the PC.
+
+```sh
+node tests/calc_test.js   # must agree with electricity.py and house.py
+android/build.sh          # needs JDK 17 and the Android SDK
+```
+
+The APK is signed with the local debug key, which is fine for your own phone but not for publishing.
+
 ## Files
 
 | File | Purpose |

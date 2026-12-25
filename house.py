@@ -10,12 +10,17 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import List, Dict
 
 
 def _user_dir() -> Path:
+    if sys.platform == "darwin":
+        d = Path.home() / "Library" / "Application Support" / "BiddutMeter"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
     base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
     if base:
         d = Path(base) / "BiddutMeter"

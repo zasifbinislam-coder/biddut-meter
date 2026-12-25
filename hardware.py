@@ -6,6 +6,8 @@ to a sensible default for its category.
 from __future__ import annotations
 
 import re
+import subprocess
+import sys
 from dataclasses import dataclass, asdict
 from typing import List, Dict, Any
 
@@ -250,7 +252,40 @@ def detect_motherboard_and_fans() -> List[Component]:
     return [mobo, fans]
 
 
+def _sysctl(name: str) -> str:
+    try:
+        return subprocess.run(["/usr/sbin/sysctl", "-n", name], capture_output=True,
+                              text=True, timeout=5).stdout.strip()
+    except Exception:
+        return ""
+
+
+def detect_mac() -> List[Component]:
+    """Rough estimate for Apple hardware. macOS gives no power reading without root.
+
+    A battery means a MacBook with its own display; otherwise assume a desktop
+    Mac with an external monitor.
+    """
+    cpu = _sysctl("machdep.cpu.brand_string") or "Apple Mac"
+    ram_gb = round(psutil.virtual_memory().total / (1024**3))
+    laptop = psutil.sensors_battery() is not None
+    screen = (8, 4) if laptop else (25, 21)
+    rows = [
+        ("cpu", cpu, 20, 2, f"{psutil.cpu_count()} cores, estimated"),
+        ("gpu", "Integrated GPU", 10, 0.5, "estimated"),
+        ("ram", f"{ram_gb} GB RAM", 3, 2, "estimated"),
+        ("storage", "Internal SSD", 3, 0.5, "estimated"),
+        ("motherboard", "Logic board + fans", 6, 3, "estimated"),
+        ("monitor", "Built-in display" if laptop else "External monitor",
+         screen[0], screen[1], "estimated"),
+    ]
+    return [Component(kind=k, name=n, tdp_watts=t, idle_watts=i, detail=d)
+            for k, n, t, i, d in rows]
+
+
 def detect_all() -> List[Component]:
+    if sys.platform == "darwin":
+        return detect_mac()
     items: List[Component] = []
     items.append(detect_cpu())
     items.extend(detect_gpus())

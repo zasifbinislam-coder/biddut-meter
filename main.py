@@ -6,6 +6,7 @@ Hit 'Shrink to overlay' to switch to the tiny floating widget. Hit the
 """
 from __future__ import annotations
 
+import sys
 import warnings
 warnings.filterwarnings("ignore", category=FutureWarning)
 
@@ -156,6 +157,11 @@ def main() -> None:
     # --- Launch -------------------------------------------------------------
 
     dash = get_dashboard()
+
+    if sys.platform == "darwin":
+        # No tray on macOS: the Dock icon brings a closed window back
+        dash.createcommand("tk::mac::ReopenApplication", tray_show)
+        dash.createcommand("tk::mac::Quit", quit_app)
 
     # First-run wizard — modal on top of the dashboard, blocks until done
     if needs_setup(config):

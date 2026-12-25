@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -19,7 +20,12 @@ def _user_data_dir() -> Path:
     """Per-user app data dir. Survives uninstall/reinstall.
 
     On Windows: %LOCALAPPDATA%\\BiddutMeter\\
+    On macOS: ~/Library/Application Support/BiddutMeter/
     """
+    if sys.platform == "darwin":
+        d = Path.home() / "Library" / "Application Support" / "BiddutMeter"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
     base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
     if base:
         d = Path(base) / "BiddutMeter"
@@ -36,7 +42,6 @@ CONFIG_FILE = _USER_DIR / "config.json"
 
 def _migrate_legacy_state() -> None:
     """If older versions wrote config/data next to the EXE, move them here."""
-    import sys
     candidates: list[Path] = []
     try:
         candidates.append(Path(__file__).parent)

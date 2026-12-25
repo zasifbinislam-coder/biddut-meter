@@ -4,6 +4,7 @@ from __future__ import annotations
 import warnings
 warnings.filterwarnings("ignore", category=FutureWarning, module="power")
 
+import sys
 import tkinter as tk
 from typing import List
 
@@ -247,7 +248,7 @@ class Dashboard(ctk.CTk):
         self.today_card.grid(row=0, column=1, padx=6, sticky="ew")
         self.month_card = StatCard(grid, "This Month", "—", "vs limit")
         self.month_card.grid(row=0, column=2, padx=6, sticky="ew")
-        self.boot_card = StatCard(grid, "PC Uptime", "—", "since Windows boot")
+        self.boot_card = StatCard(grid, "PC Uptime", "—", "since Mac woke" if sys.platform == "darwin" else "since Windows boot")
         self.boot_card.grid(row=0, column=3, padx=(6, 0), sticky="ew")
 
         # Inline limit + rate + notify

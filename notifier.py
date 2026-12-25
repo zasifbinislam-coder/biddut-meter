@@ -1,6 +1,7 @@
 """Windows toast notifications for budget breaches."""
 from __future__ import annotations
 
+import subprocess
 import sys
 
 
@@ -12,6 +13,16 @@ except Exception:
 
 def notify(title: str, message: str) -> None:
     """Best-effort toast. Falls back to console if no notification system."""
+    if sys.platform == "darwin":
+        # Text goes in as arguments, so it is never read as AppleScript
+        script = ('on run argv\n display notification (item 2 of argv) '
+                  'with title (item 1 of argv)\nend run')
+        try:
+            subprocess.run(["/usr/bin/osascript", "-e", script, title, message],
+                           capture_output=True, timeout=10, check=True)
+            return
+        except Exception:
+            pass
     try:
         from plyer import notification  # type: ignore
         notification.notify(
