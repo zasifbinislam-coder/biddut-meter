@@ -27,6 +27,8 @@ assert need <= have, "setup window is cut off"
 wizard.connection_var.set("commercial-tou")
 wizard.rate_var.set(f"{DEFAULT_RATE_BY_CONNECTION['commercial-tou']:.2f}")
 wizard._on_finish()
+dash._show_page("meter")
+dash.update()
 assert AppConfig.load().tariff.connection == "commercial-tou"
 
 dash.connection_var.set("commercial")

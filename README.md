@@ -51,6 +51,16 @@ pip install psutil customtkinter pillow pyinstaller
 
 The DMG lands in `dist_installer/`. It is built for the Mac's own architecture and is not signed or notarized, so a downloaded copy needs approval in System Settings > Privacy & Security. All wattage on macOS is an estimate, and there is no menu bar icon: click the Dock icon to reopen the window.
 
+## House meter
+
+The **Meter** page shows what the whole house is using, read over home WiFi from
+an ESP32 with a PZEM-004T on the incoming line. Enter the device's address once.
+The money shown is an estimate: your tariff applied to the units, without the
+fixed charges. Parts, wiring and flashing are in `firmware/README.md`.
+
+To try the page without the hardware, run `python tools/fake_meter.py` and enter
+`127.0.0.1:8080`.
+
 ## Android bill calculator
 
 A separate offline app in `android/`: add appliances, get the estimated monthly bill (June 2026 residential or commercial rate, 5% VAT, no fixed charges). It does not measure the PC.

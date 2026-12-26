@@ -52,4 +52,15 @@ before = dict(store.days)
 client.poll_once()
 assert client.live is None and client.error and store.days == before
 
+import threading
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+from fake_meter import make_server
+
+server = make_server(0)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+store.address = f"127.0.0.1:{server.server_port}"
+client.poll_once()
+assert client.live.w > 0 and not client.error and store.days
+server.shutdown()
+
 print("meter ok")

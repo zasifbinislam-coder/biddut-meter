@@ -15,6 +15,8 @@ from electricity import DEFAULT_RATE_BY_CONNECTION, cost_for_pc, day_peak_kwh
 from branding import apply_window_icon as _apply_window_icon
 from house import HouseConfig
 from house_tab import HouseTab
+from meter import MeterClient, MeterStore
+from meter_tab import MeterTab
 
 
 ctk.set_appearance_mode("dark")
@@ -159,6 +161,7 @@ class Dashboard(ctk.CTk):
         for key, label in [
             ("pc",         "⚡   PC er biddut"),
             ("house",      "🏠  House er biddut"),
+            ("meter",      "🔌  Meter"),
             ("components", "📋  Components"),
             ("history",    "📈  History"),
             ("settings",   "⚙    Settings"),
@@ -190,6 +193,7 @@ class Dashboard(ctk.CTk):
         self.pages: dict = {
             "pc":         self._build_pc_page(),
             "house":      self._build_house_page(),
+            "meter":      self._build_meter_page(),
             "components": self._build_components_page(),
             "history":    self._build_history_page(),
             "settings":   self._build_settings_page(),
@@ -346,6 +350,14 @@ class Dashboard(ctk.CTk):
             get_rate=lambda: self.config.tariff.flat_rate,
             get_pc_daily_tk=lambda: self.tracker.today_cost_tk(),
         )
+        return page
+
+    def _build_meter_page(self) -> ctk.CTkFrame:
+        page = ctk.CTkFrame(self.content, fg_color="transparent")
+        client = MeterClient(MeterStore.load())
+        self.meter_tab = MeterTab(page, client,
+                                  get_tariff=lambda: self.config.tariff)
+        client.start()
         return page
 
     def _build_history_page(self) -> ctk.CTkFrame:
@@ -613,6 +625,8 @@ class Dashboard(ctk.CTk):
                 self.house_tab._recalc()
         except Exception:
             pass
+
+        self.meter_tab.refresh()
 
         self.after(1500, self._refresh)
 
