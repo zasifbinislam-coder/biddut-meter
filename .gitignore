@@ -22,3 +22,6 @@ config.json
 *.swp
 Thumbs.db
 .DS_Store
+
+# WiFi password for the house meter
+firmware/meter/secrets.h
