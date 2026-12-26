@@ -69,7 +69,7 @@ class MeterTab:
         address = normalise_address(self.address_var.get())
         self.address_var.set(address)
         self.client.store.address = address
-        self.client.live, self.client.error = None, ""
+        self.client.reset()
         try:
             self.client.store.save()
         except OSError as e:
@@ -80,8 +80,14 @@ class MeterTab:
         live = self.client.live
         if not self.client.store.address:
             text, color = "Device er address likhe Save chapun.", "#9aa7b5"
+        elif live and live.fake:
+            text, color = "Demo data (nokol device). Save kora hocche na.", "#d29922"
         elif live:
             text, color = "Connected", "#3fb950"
+        elif self.client.sensor_fault:
+            text = ("Device paoa geche, kintu PZEM sara dicche na. "
+                    "Wiring ar PZEM er bidyut check korun.")
+            color = "#d29922"
         elif self.client.error:
             text = ("Device sara dicche na. Address ar WiFi check korun. "
                     "Niche ager joma hisab ache.")
@@ -98,9 +104,9 @@ class MeterTab:
         today = date.today().isoformat()
         for prefix, value, sub in ((today, self.today, self.today_sub),
                                    (today[:7], self.month, self.month_sub)):
-            kwh, peak = self.client.store.kwh(prefix)
+            kwh, peak = self.client.view.kwh(prefix)
             # Today's money is its share of the month, so slabs add up.
-            month_kwh, month_peak = self.client.store.kwh(today[:7])
+            month_kwh, month_peak = self.client.view.kwh(today[:7])
             tk = cost(month_kwh, month_peak, tariff)
             if prefix == today:
                 tk = tk * kwh / month_kwh if month_kwh else 0.0

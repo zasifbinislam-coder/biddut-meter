@@ -23,6 +23,7 @@ def make_server(port: int) -> HTTPServer:
             used = (time.time() - started) * 650 / 3_600_000   # kWh since start
             today = date.today()
             body = json.dumps({
+                "fake": True,
                 "v": round(random.uniform(215, 228), 1),
                 "a": round(watts / 220, 2),
                 "w": round(watts),

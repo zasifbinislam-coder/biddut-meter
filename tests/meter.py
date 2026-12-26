@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 os.environ["HOME"] = os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
@@ -59,8 +60,32 @@ from fake_meter import make_server
 server = make_server(0)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 store.address = f"127.0.0.1:{server.server_port}"
+saved = path.read_text(encoding="utf-8")
 client.poll_once()
-assert client.live.w > 0 and not client.error and store.days
+assert client.live.w > 0 and not client.error
+# Made-up units are shown but never join the house's own totals.
+assert client.view.kwh("")[0] > 0
+assert store.days == before and path.read_text(encoding="utf-8") == saved
 server.shutdown()
+
+
+class Silent(BaseHTTPRequestHandler):
+    """The device when its PZEM does not answer."""
+    def do_GET(self):
+        self.send_error(503)
+
+    def log_message(self, *args):
+        pass
+
+
+server = HTTPServer(("127.0.0.1", 0), Silent)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+store.address = f"127.0.0.1:{server.server_port}"
+client.poll_once()
+assert client.live is None and client.sensor_fault and client.view is store
+server.shutdown()
+store.address = "127.0.0.1:1"
+client.poll_once()
+assert client.error and not client.sensor_fault
 
 print("meter ok")

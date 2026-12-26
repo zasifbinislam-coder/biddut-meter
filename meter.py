@@ -10,6 +10,7 @@ import json
 import math
 import os
 import threading
+import urllib.error
 import urllib.request
 from dataclasses import dataclass, replace
 from datetime import date
@@ -43,6 +44,7 @@ class Reading:
     w: float
     total_kwh: float
     days: Dict[str, dict]
+    fake: bool = False   # from tools/fake_meter.py
 
 
 def _number(value) -> float:
@@ -71,7 +73,7 @@ def parse_reading(raw: bytes) -> Reading:
     if not isinstance(d, dict):
         raise ValueError("reply is not an object")
     return Reading(*(_number(d.get(k)) for k in ("v", "a", "w", "total_kwh")),
-                   days=_days(d.get("days")))
+                   days=_days(d.get("days")), fake=d.get("fake") is True)
 
 
 class MeterStore:
@@ -129,6 +131,8 @@ class MeterClient:
         self.store = store
         self.live: Optional[Reading] = None   # None: not answering, or not set up
         self.error = ""
+        self.sensor_fault = False   # device answers, its PZEM does not
+        self.view = store           # whose totals the page shows
         self._stop = threading.Event()
 
     def start(self) -> None:
@@ -142,18 +146,31 @@ class MeterClient:
             self.poll_once()
             self._stop.wait(POLL_INTERVAL_S)
 
+    def reset(self) -> None:
+        """Forget what the last address said."""
+        self.live, self.error, self.sensor_fault = None, "", False
+        self.view = self.store
+
     def poll_once(self) -> None:
         address = self.store.address
         if not address:
-            self.live, self.error = None, ""
+            self.reset()
             return
         try:
             with _opener.open(f"http://{address}/reading", timeout=TIMEOUT_S) as r:
                 reading = parse_reading(r.read(_MAX_REPLY_BYTES))
         except Exception as e:
-            self.live, self.error = None, str(e) or type(e).__name__
+            self.reset()
+            self.error = str(e) or type(e).__name__
+            self.sensor_fault = isinstance(e, urllib.error.HTTPError) and e.code == 503
             return
-        self.live, self.error = reading, ""
+        self.live, self.error, self.sensor_fault = reading, "", False
+        if reading.fake:   # made-up units stay in memory only
+            view = MeterStore(self.store.path)
+            view.merge(reading)
+            self.view = view
+            return
+        self.view = self.store
         before = self.store.days
         self.store.merge(reading)
         if self.store.days != before:
