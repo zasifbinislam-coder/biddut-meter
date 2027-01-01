@@ -1,3 +1,2 @@
-- DPDC/BERC tariff updated to the June 2026 rates, including the lifeline rate.
-- New connection types: residential, commercial, and commercial peak/off-peak (5pm-11pm peak), picked in setup or Settings.
-- Default flat rate is now 8.00 Tk (a saved old default of 7.00 moves to 8.00).
+- New Meter page: whole-house electricity use and an estimated bill, read over home WiFi from an ESP32 with a PZEM-004T.
+- Device firmware and wiring guide are in `firmware/`.
