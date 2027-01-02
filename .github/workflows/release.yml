@@ -45,3 +45,7 @@ jobs:
           $v = "${env:GITHUB_REF_NAME}".TrimStart("v")
           gh release create $env:GITHUB_REF_NAME "dist_installer/BiddutMeter-Setup-$v.exe" --title "Biddut Meter $v" --notes-file .github/release-notes.md
           if ($LASTEXITCODE -ne 0) { throw "release failed" }
+
+  mac:
+    needs: build
+    uses: ./.github/workflows/mac.yml

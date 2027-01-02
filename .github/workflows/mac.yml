@@ -1,0 +1,41 @@
+name: mac
+
+# Builds the Mac DMG and adds it to the release of the version in branding.py.
+# Runs after the Windows release, or when this file changes on main.
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/mac.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14 # Apple Silicon
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install psutil customtkinter pillow requests beautifulsoup4 pyinstaller
+      - name: Test the house meter
+        run: python tests/meter.py
+      - name: Build app and DMG
+        run: PYTHON=python sh build_mac.sh
+      - name: Check the built app starts
+        run: |
+          "dist/Biddut Meter.app/Contents/MacOS/BiddutMeter" &
+          pid=$!
+          sleep 20
+          kill -0 $pid || { echo "app exited early"; exit 1; }
+          kill $pid
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(python -c 'from branding import APP_VERSION; print(APP_VERSION)')
+          gh release upload "v$v" "dist_installer/BiddutMeter-$v-arm64.dmg"
